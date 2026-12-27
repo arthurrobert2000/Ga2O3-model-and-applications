@@ -44,4 +44,4 @@ def run_experiment(path, Task, Period, Lambda=0, Length=200000, Width=20, Alpha2
 
 
 # choose the parameter folder, feedback and task settings here
-NMSE = run_experiment(path="data/params.json", Task="slope", Period=1.0, Lambda=0)
+NMSE = run_experiment(path="parameters_1Hz_15mA.json", Task="slope", Period=1.0, Lambda=0)
