@@ -1,23 +1,27 @@
 import numpy as np
-from plotly.subplots import make_subplots
+from model import simulate_photocurrent_endpoints
 from sklearn.metrics import r2_score
-from scipy.stats import skew
 from scipy import stats
 import sklearn
 import json
-import pandas as pd
+
+TASKS = {
+    "slope":       lambda w: stats.linregress(np.arange(len(w)), w).slope,
+    "mean_square": lambda w: np.mean(w**2),
+    "variance":    np.var,
+    "difference":  lambda w: w[-1] - w[0],
+}
 
 def virtual_nodes(signal, vn):
     return np.array([signal[vn-1-i:len(signal)-i] for i in range(vn)])
 
-def run_experiment(path, Period, Lambda=0, Length=200000, Width=20, Alpha2=0.0001):
+def run_experiment(path, Task, Period, Lambda=0, Length=200000, Width=20, Alpha2=0.0001):
     U = np.random.uniform(0, 1, Length)
 
+    task = TASKS[Task]
     Target = np.empty((1, Length - Width + 1))
     for idx in range(Length - Width + 1) :
-        Window = U[idx : idx + Width]
-        Slope = stats.linregress(np.arange(Width), Window).slope
-        Target[0, idx] = np.var(Window)
+        Target[0, idx] = task(U[idx : idx + Width])
       
     with open(path) as f:
       params = json.load(f)
@@ -26,7 +30,7 @@ def run_experiment(path, Period, Lambda=0, Length=200000, Width=20, Alpha2=0.000
     k2, e2, c2 = params["k_2"], params["e_2"], params["c_2"]
     baseline = params["baseline"]
 
-    out = simulate_photocurrent_endpoints_with_feedback(U, k1, e1, c1, k2, e2, c2, baseline, period=Period, Lambda=Lambda)
+    out = simulate_photocurrent_endpoints(U, k1, e1, c1, k2, e2, c2, baseline, period=Period, Lambda=Lambda)
         
     Output = virtual_nodes(out["I_end"], Width)
     
@@ -40,4 +44,4 @@ def run_experiment(path, Period, Lambda=0, Length=200000, Width=20, Alpha2=0.000
 
 
 # choose the parameter folder, feedback and task settings here
-NMSE = run_experiment(Path="parameters/exp_04/optimised_params", Period=0.25, Lambda=0)
+NMSE = run_experiment(path="data/params.json", Task="slope", Period=1.0, Lambda=0)
