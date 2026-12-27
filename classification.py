@@ -7,6 +7,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
+from model import simulate_photocurrent_endpoints
 
 alphabet_size = 4                   # number of distinct 3x3 patterns A, B, ...
 n_frames = 2                        # frames per sample
@@ -19,13 +20,6 @@ n_experiments = 200
 n_classes = alphabet_size ** n_frames
 chance_last = 1 / alphabet_size
 
-path = "data/"
-with open(path) as f:
-  p = json.load(f)
-params = dict(k1=p["k_1"], e1=p["e_1"], c1=p["c_1"], k2=p["k_2"], e2=p["e_2"], c2=p["c_2"], baseline=p["baseline"])
-
-classifier = "logistic"  # or classifier = "linear"
-
 def make_dataset(rng, NOISE=noise):
     alphabet = rng.uniform(0, 1, (alphabet_size, len_frame))                           # generate an alphabet of random 3x3 patterns
     combos = np.array(list(itertools.product(range(alphabet_size), repeat=n_frames)))  # generate the pairs of frames making the different classes 
@@ -34,49 +28,61 @@ def make_dataset(rng, NOISE=noise):
     frames = np.clip(rng.normal(alphabet[idx], NOISE), 0, 1)                           # add noise to each frame 
     return frames, labels
 
-if classifier == "linear" :
 
-    def fit_predict_linear(X_tr, y_tr, X_te):
-        scaler = StandardScaler().fit(X_tr)
-        Y_tr = np.eye(n_classes)[y_tr]
-        reg = LinearRegression().fit(scaler.transform(X_tr), Y_tr)
-        return reg.predict(scaler.transform(X_te)).argmax(axis=1)
-
-    def score(X, y):
-        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=29)
-        return sklearn.metrics.accuracy_score(y_te, fit_predict_linear(X_tr, y_tr, X_te))
-
-elif classifier == "logistic" :
-
-    C_LogReg=1e4    # inverse of regularisation strength
-
-    def make_readout():
-        return make_pipeline(StandardScaler(), LogisticRegression(C=C_LogReg, max_iter=10000))
-
-
-    def score(X, y):
-        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=29)
-        clf = make_readout().fit(X_tr, y_tr)
-        return sklearn.metrics.accuracy_score(y_te, clf.predict(X_te))
-
-
-def device_features(frames, params, period):
+def device_features(frames, params, period, Lambda):
     n = frames.shape[0]
     block = frames.reshape(n, n_frames * len_frame)
-    out = simulate_photocurrent_endpoints_with_feedback(
+    out = simulate_photocurrent_endpoints(
         block.ravel(), **params, period=period, Lambda=Lambda)
     I = out["I_end"].reshape(n, n_frames * len_frame)
     last = I[:, (n_frames - 1) * len_frame: n_frames * len_frame]
     return last[:, read_values]
 
 
-seeds = np.random.default_rng(17).integers(1, 10000, n_experiments)
-datasets = [make_dataset(np.random.default_rng(int(s))) for s in seeds]
+def run_experiment(path, period, Lambda=0, classifier="logistic"):
+    with open(path) as f:
+        p = json.load(f)
+    params = dict(k1=p["k_1"], e1=p["e_1"], c1=p["c_1"], k2=p["k_2"], e2=p["e_2"], c2=p["c_2"], baseline=p["baseline"])
 
-accuracies = np.empty((n_frequencies, n_experiments))
+    if classifier == "linear" :
 
-for i_exp, (frames, labels) in enumerate(datasets):
-    X = device_features(frames, params, float(period))
-    accuracies[i_exp] = score(X, labels)
+        def fit_predict_linear(X_tr, y_tr, X_te):
+            scaler = StandardScaler().fit(X_tr)
+            Y_tr = np.eye(n_classes)[y_tr]
+            reg = LinearRegression().fit(scaler.transform(X_tr), Y_tr)
+            return reg.predict(scaler.transform(X_te)).argmax(axis=1)
 
-print(f"Device accuracy is : {100 * np.mean(accuracies)} % +/- {100 * np.std(accuracies)}")
+        def score(X, y):
+            X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=29)
+            return sklearn.metrics.accuracy_score(y_te, fit_predict_linear(X_tr, y_tr, X_te))
+
+    elif classifier == "logistic" :
+
+        C_LogReg=1e4    # inverse of regularisation strength
+
+        def make_readout():
+            return make_pipeline(StandardScaler(), LogisticRegression(C=C_LogReg, max_iter=10000))
+
+        def score(X, y):
+            X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=29)
+            clf = make_readout().fit(X_tr, y_tr)
+            return sklearn.metrics.accuracy_score(y_te, clf.predict(X_te))
+
+    else:
+        raise ValueError("classifier must be 'logistic' or 'linear'")
+
+    seeds = np.random.default_rng(17).integers(1, 10000, n_experiments)
+    datasets = [make_dataset(np.random.default_rng(int(s))) for s in seeds]
+
+    accuracies = np.empty(n_experiments)
+
+    for i_exp, (frames, labels) in enumerate(datasets):
+        X = device_features(frames, params, float(period), Lambda)
+        accuracies[i_exp] = score(X, labels)
+
+    print(f"Device accuracy is : {100 * np.mean(accuracies)} % +/- {100 * np.std(accuracies)}")
+    return accuracies
+
+
+# choose the parameter file, period and classifier here
+run_experiment(path="data/params.json", period=1.0, Lambda, classifier="logistic")
