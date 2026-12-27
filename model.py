@@ -8,7 +8,7 @@ def simulate_photocurrent_endpoints(
     T_off=None,
     n1_0=0.0,
     n2_0=0.0,
-    Lambda = 0
+    Lambda = 0      # feedback gain
 ):
   
     duty_cycles = np.asarray(duty_cycles, dtype=float)
