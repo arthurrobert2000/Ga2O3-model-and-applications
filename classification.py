@@ -85,4 +85,4 @@ def run_experiment(path, period, Lambda=0, classifier="logistic"):
 
 
 # choose the parameter file, period and classifier here
-run_experiment(path="data/params.json", period=1.0, Lambda, classifier="logistic")
+run_experiment(path="parameters_1Hz_15mA.json", period=1.0, Lambda, classifier="logistic")
